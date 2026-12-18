@@ -1,87 +1,97 @@
 package com.example.client;
 
-import net.minecraft.client.MinecraftClient;
-import net.minecraft.client.gui.DrawContext;
-import net.minecraft.client.gui.screen.Screen;
-import net.minecraft.text.Text;
-import org.lwjgl.glfw.GLFW;
+import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
+import net.minecraft.client.Minecraft;
+import net.minecraft.util.Mth;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.Entity;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.phys.Vec3;
 
-public class ClickGui extends Screen {
-    private static final String[] TABS = {"Бой", "Движение", "Игрок", "Визуалы", "Утилиты"};
-    private static final int W = 520, H = 340, SIDE = 120;
+import java.util.Random;
 
-    private int tab = 0;
-    private boolean aboutOpen = true;
-    private boolean wasDown = false;
+public class Aura {
+    public static final int SNAP = 0;
+    public static final int NEURO = 1;
+    public static final String[] ROTATION_NAMES = {"Snap", "Neuro"};
+    public static final String[] SPRINT_NAMES = {"Legit", "Fast"};
 
-    public ClickGui() {
-        super(Text.literal("Kuki client"));
+    public static boolean enabled = false;
+    public static boolean rotate = true;
+    public static int rotationMode = NEURO;
+    public static int sprintMode = 0;
+    public static float speed = 35f;
+    public static boolean onlyCrits = false;
+    public static double range = 3.0;
+
+    private static final Random RNG = new Random();
+
+    public static String rotationName() { return ROTATION_NAMES[rotationMode]; }
+    public static void nextRotation() { rotationMode = (rotationMode + 1) % ROTATION_NAMES.length; }
+    public static String sprintName() { return SPRINT_NAMES[sprintMode]; }
+    public static void nextSprint() { sprintMode = (sprintMode + 1) % SPRINT_NAMES.length; }
+
+    public static void init() {
+        ClientTickEvents.END_CLIENT_TICK.register(Aura::tick);
     }
 
-    @Override
-    public boolean shouldPause() {
-        return false;
+    private static float snap(Minecraft mc, float delta) {
+        double f = mc.options.sensitivity().get() * 0.6 + 0.2;
+        float gcd = (float) (f * f * f * 8.0 * 0.15);
+        if (gcd <= 0f) return delta;
+        return Math.round(delta / gcd) * gcd;
     }
 
-    private boolean in(int mx, int my, int x, int y, int w, int h) {
-        return mx >= x && mx < x + w && my >= y && my < y + h;
-    }
+    private static void tick(Minecraft mc) {
+        if (!enabled || mc.player == null || mc.level == null || mc.gameMode == null) return;
 
-    @Override
-    public void render(DrawContext c, int mx, int my, float delta) {
-        MinecraftClient mc = MinecraftClient.getInstance();
-        int x0 = (this.width - W) / 2;
-        int y0 = (this.height - H) / 2;
+        LivingEntity best = null;
+        double bestDist = range * range;
+        for (Entity e : mc.level.entitiesForRendering()) {
+            if (!(e instanceof LivingEntity le) || e == mc.player || !le.isAlive()) continue;
+            double d = mc.player.distanceToSqr(le);
+            if (d < bestDist && mc.player.hasLineOfSight(le)) {
+                best = le;
+                bestDist = d;
+            }
+        }
+        if (best == null) return;
 
-        boolean down = GLFW.glfwGetMouseButton(mc.getWindow().getHandle(), GLFW.GLFW_MOUSE_BUTTON_LEFT) == GLFW.GLFW_PRESS;
-        boolean click = down && !wasDown;
-        wasDown = down;
+        float yawLeft = 0f, pitchLeft = 0f;
+        if (rotate) {
+            Vec3 eye = mc.player.getEyePosition();
+            Vec3 t = best.getBoundingBox().getCenter();
+            double dx = t.x - eye.x, dy = t.y - eye.y, dz = t.z - eye.z;
+            float targetYaw = (float) (Math.toDegrees(Math.atan2(dz, dx)) - 90.0);
+            float targetPitch = (float) -Math.toDegrees(Math.atan2(dy, Math.hypot(dx, dz)));
+            float yawDiff = Mth.wrapDegrees(targetYaw - mc.player.getYRot());
+            float pitchDiff = targetPitch - mc.player.getXRot();
 
-        c.fill(0, 0, this.width, this.height, 0x99000000);
-        c.fill(x0 - 1, y0 - 1, x0 + W + 1, y0 + H + 1, 0xFF22222A);
-        c.fill(x0, y0, x0 + W, y0 + H, 0xFF09090D);
-        c.fill(x0, y0, x0 + SIDE, y0 + H, 0xFF0B0B0F);
-        c.fill(x0 + SIDE, y0, x0 + SIDE + 1, y0 + H, 0xFF1C1C22);
-
-        String title = "Kuki client";
-        c.drawText(textRenderer, title, x0 + (SIDE - textRenderer.getWidth(title)) / 2, y0 + 12, 0xFFFFFFFF, true);
-
-        for (int i = 0; i < TABS.length; i++) {
-            int ty = y0 + 40 + i * 24;
-            boolean hover = in(mx, my, x0 + 8, ty, SIDE - 16, 20);
-            if (i == tab) c.fill(x0 + 8, ty, x0 + SIDE - 8, ty + 20, 0xFF1C1C22);
-            else if (hover) c.fill(x0 + 8, ty, x0 + SIDE - 8, ty + 20, 0xFF121217);
-            c.drawText(textRenderer, TABS[i], x0 + 18, ty + 6, i == tab ? 0xFFFFFFFF : 0xFFB5B5C0, true);
-            if (click && hover) tab = i;
+            if (rotationMode == NEURO) {
+                float sy = yawDiff * 0.35f + (RNG.nextFloat() - 0.5f) * 1.6f;
+                float sp = pitchDiff * 0.30f + (RNG.nextFloat() - 0.5f) * 1.0f;
+                sy = snap(mc, Mth.clamp(sy, -speed, speed));
+                sp = snap(mc, Mth.clamp(sp, -speed * 0.6f, speed * 0.6f));
+                mc.player.setYRot(mc.player.getYRot() + sy);
+                mc.player.setXRot(Mth.clamp(mc.player.getXRot() + sp, -90f, 90f));
+                yawLeft = yawDiff - sy;
+                pitchLeft = pitchDiff - sp;
+            } else {
+                mc.player.setYRot(targetYaw);
+                mc.player.setXRot(Mth.clamp(targetPitch, -90f, 90f));
+            }
         }
 
-        c.drawText(textRenderer, TABS[tab], x0 + SIDE + 14, y0 + 14, 0xFFFFFFFF, true);
-        c.fill(x0 + SIDE + 1, y0 + 34, x0 + W, y0 + 35, 0xFF1A1A20);
+        if (rotate && (Math.abs(yawLeft) > 10f || Math.abs(pitchLeft) > 10f)) return;
+        if (mc.player.getAttackStrengthScale(0.5f) < 0.95f) return;
+        if (onlyCrits && (mc.player.onGround() || mc.player.fallDistance <= 0)) return;
 
-        if (tab == 0) drawAura(c, mx, my, click, x0 + SIDE + 14, y0 + 48);
-    }
+        boolean wasSprinting = mc.player.isSprinting();
+        if (sprintMode == 0 && wasSprinting) mc.player.setSprinting(false);
 
-    private void drawAura(DrawContext c, int mx, int my, boolean click, int x, int y) {
-        int cw = 230, ch = 30;
-        boolean hover = in(mx, my, x, y, cw, ch);
-        c.fill(x - 1, y - 1, x + cw + 1, y + ch + 1, 0xFF22222A);
-        c.fill(x, y, x + cw, y + ch, hover ? 0xFF14141A : 0xFF0E0E13);
-        c.drawText(textRenderer, "Aura", x + 10, y + 11, 0xFFFFFFFF, true);
+        mc.gameMode.attack(mc.player, best);
+        mc.player.swing(InteractionHand.MAIN_HAND);
 
-        int tx = x + cw - 40, ty = y + 8;
-        c.fill(tx, ty, tx + 28, ty + 14, Aura.enabled ? 0xFF4C8CFF : 0xFF202028);
-        int kx = Aura.enabled ? tx + 15 : tx + 1;
-        c.fill(kx, ty + 1, kx + 12, ty + 13, 0xFFF0F0F5);
-
-        if (click && in(mx, my, tx, ty, 28, 14)) Aura.enabled = !Aura.enabled;
-        else if (click && hover) aboutOpen = !aboutOpen;
-
-        if (aboutOpen) {
-            int ry = y + ch + 4;
-            boolean rh = in(mx, my, x, ry, cw, 24);
-            c.fill(x, ry, x + cw, ry + 24, rh ? 0xFF14141A : 0xFF0E0E13);
-            c.drawText(textRenderer, "Ротация: " + Aura.rotationName(), x + 10, ry + 8, 0xFFFFFFFF, true);
-            if (click && rh) Aura.nextRotation();
-        }
+        if (sprintMode == 1 && wasSprinting) mc.player.setSprinting(true);
     }
 }
