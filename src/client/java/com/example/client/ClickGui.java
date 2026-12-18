@@ -15,7 +15,7 @@ public class ClickGui extends Screen {
     private int tab = 0;
     private boolean wasDown = false;
 
-    public static void init() {
+    public static void register() {
         Aura.init();
         ClientTickEvents.END_CLIENT_TICK.register(mc -> {
             long window = GLFW.glfwGetCurrentContext();
