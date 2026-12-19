@@ -1,4 +1,10 @@
 {
-  "key.kuki_client.open": "Open KUKI CLIENT"
-  "category.kuki_client": "KUKI CLIENT"
+  "key.kuki_client.open": "Open KUKI CLIENT",
+  "category.kuki_client": "KUKI CLIENT",
+  "screen.kuki_client.settings": "KUKI CLIENT",
+  "gui.kuki_client.general": "General",
+  "gui.kuki_client.visuals": "Visuals",
+  "gui.kuki_client.hud": "HUD",
+  "gui.kuki_client.performance": "Performance",
+  "gui.kuki_client.change_wallpaper": "Change wallpaper"
 }
