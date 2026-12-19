@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1,
-  "id": "modmenu",
+  "id": "kuki_client",
   "version": "1.0.0",
   "name": "KUKI CLIENT",
   "environment": "client",
